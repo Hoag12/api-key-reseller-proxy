@@ -1,12 +1,39 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { addQuota, createKey, deleteKey, listKeys, listRecentLogs, updateKey } from './db.js';
 import { readJsonBody, sendJson } from './httpUtils.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ADMIN_HTML = readFileSync(join(__dirname, 'admin.html'), 'utf8');
+const SESSION_COOKIE = 'reseller_admin_session';
+
+function safeEqualStr(aStr, bStr) {
+  const a = Buffer.from(aStr, 'utf8');
+  const b = Buffer.from(bStr, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function signSession(adminSecret, expiresAtMs) {
+  const payload = String(expiresAtMs);
+  const sig = createHmac('sha256', adminSecret).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionCookie(cookieHeader, adminSecret) {
+  if (!cookieHeader || !adminSecret) return false;
+  const match = cookieHeader.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  if (!match) return false;
+  const token = decodeURIComponent(match.slice(SESSION_COOKIE.length + 1));
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return false;
+  const exp = Number(payload);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const expectedSig = createHmac('sha256', adminSecret).update(payload).digest('hex');
+  return safeEqualStr(sig, expectedSig);
+}
 
 function isAdminAuthorized(req, adminSecret) {
   if (!adminSecret) return false;
@@ -15,11 +42,10 @@ function isAdminAuthorized(req, adminSecret) {
     ? auth.slice(7).trim()
     : String(req.headers['x-admin-secret'] || '').trim();
 
-  if (!headerSecret) return false;
-  const a = Buffer.from(headerSecret, 'utf8');
-  const b = Buffer.from(adminSecret, 'utf8');
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
+  if (headerSecret && safeEqualStr(headerSecret, adminSecret)) {
+    return true;
+  }
+  return verifySessionCookie(req.headers['cookie'], adminSecret);
 }
 
 export function createAdminHandler({ db, config }) {
@@ -37,8 +63,63 @@ export function createAdminHandler({ db, config }) {
       return sendJson(res, 500, { error: 'ADMIN_SECRET is not configured on the server.' });
     }
 
+    if (req.method === 'POST' && url.pathname === '/admin/api/login') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid JSON body.' });
+      }
+      const password = String(body.password || body.secret || '').trim();
+      if (!password || !safeEqualStr(password, config.adminSecret)) {
+        return sendJson(res, 401, { error: 'Invalid admin password.' });
+      }
+      const maxAgeSec = 7 * 24 * 60 * 60;
+      const cookieVal = encodeURIComponent(signSession(config.adminSecret, Date.now() + maxAgeSec * 1000));
+      return sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'set-cookie': `${SESSION_COOKIE}=${cookieVal}; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}` }
+      );
+    }
+
+    if (req.method === 'POST' && url.pathname === '/admin/api/logout') {
+      return sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'set-cookie': `${SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=0` }
+      );
+    }
+
+    if (req.method === 'GET' && url.pathname === '/admin/api/me') {
+      return sendJson(res, 200, { authenticated: isAdminAuthorized(req, config.adminSecret) });
+    }
+
     if (!isAdminAuthorized(req, config.adminSecret)) {
-      return sendJson(res, 401, { error: 'Unauthorized: invalid or missing admin secret.' });
+      return sendJson(res, 401, { error: 'Unauthorized: please log in.' });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/admin/api/test-upstream') {
+      if (!config.upstreamApiKey) {
+        return sendJson(res, 400, { ok: false, error: 'UPSTREAM_API_KEY is not configured.' });
+      }
+      try {
+        const upstreamRes = await fetch(`${config.upstreamBaseUrl}/v1/models`, {
+          headers: { authorization: `Bearer ${config.upstreamApiKey}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        const text = await upstreamRes.text();
+        return sendJson(res, 200, {
+          ok: upstreamRes.ok,
+          status: upstreamRes.status,
+          upstreamBaseUrl: config.upstreamBaseUrl,
+          preview: text.slice(0, 300),
+        });
+      } catch (err) {
+        return sendJson(res, 200, { ok: false, error: err.message, upstreamBaseUrl: config.upstreamBaseUrl });
+      }
     }
 
     if (req.method === 'GET' && url.pathname === '/admin/api/keys') {

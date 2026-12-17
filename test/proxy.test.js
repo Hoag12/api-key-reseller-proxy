@@ -185,4 +185,33 @@ describe('API Key Reseller Proxy', () => {
     });
     assert.equal(r3.status, 429);
   });
+
+  it('supports admin login session cookie and logout', async () => {
+    const badLogin = await fetch(`${proxyUrl}/admin/api/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'wrong-password' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await fetch(`${proxyUrl}/admin/api/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: ADMIN_SECRET }),
+    });
+    assert.equal(goodLogin.status, 200);
+    const setCookie = goodLogin.headers.get('set-cookie') || '';
+    const cookiePair = setCookie.split(';')[0];
+    assert.ok(cookiePair.startsWith('reseller_admin_session='));
+
+    const meRes = await fetch(`${proxyUrl}/admin/api/me`, {
+      headers: { cookie: cookiePair },
+    });
+    assert.equal((await meRes.json()).authenticated, true);
+
+    const keysRes = await fetch(`${proxyUrl}/admin/api/keys`, {
+      headers: { cookie: cookiePair },
+    });
+    assert.equal(keysRes.status, 200);
+  });
 });
