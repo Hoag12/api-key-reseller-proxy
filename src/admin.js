@@ -1,68 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { getSessionFromReq, safeEqualStr, SESSION_COOKIE, signSession } from './auth.js';
 import { addQuota, createKey, deleteKey, listKeys, listRecentLogs, updateKey } from './db.js';
 import { readJsonBody, sendJson } from './httpUtils.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ADMIN_HTML = readFileSync(join(__dirname, 'admin.html'), 'utf8');
-const SESSION_COOKIE = 'reseller_admin_session';
-
-function safeEqualStr(aStr, bStr) {
-  const a = Buffer.from(aStr, 'utf8');
-  const b = Buffer.from(bStr, 'utf8');
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
-function signSession(adminSecret, expiresAtMs) {
-  const payload = String(expiresAtMs);
-  const sig = createHmac('sha256', adminSecret).update(payload).digest('hex');
-  return `${payload}.${sig}`;
-}
-
-function verifySessionCookie(cookieHeader, adminSecret) {
-  if (!cookieHeader || !adminSecret) return false;
-  const match = cookieHeader.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${SESSION_COOKIE}=`));
-  if (!match) return false;
-  const token = decodeURIComponent(match.slice(SESSION_COOKIE.length + 1));
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return false;
-  const exp = Number(payload);
-  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
-  const expectedSig = createHmac('sha256', adminSecret).update(payload).digest('hex');
-  return safeEqualStr(sig, expectedSig);
-}
-
-function isAdminAuthorized(req, adminSecret) {
-  if (!adminSecret) return false;
-  const auth = req.headers['authorization'];
-  const headerSecret = typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')
-    ? auth.slice(7).trim()
-    : String(req.headers['x-admin-secret'] || '').trim();
-
-  if (headerSecret && safeEqualStr(headerSecret, adminSecret)) {
-    return true;
-  }
-  return verifySessionCookie(req.headers['cookie'], adminSecret);
-}
-
 export function createAdminHandler({ db, config }) {
   return async function handleAdmin(req, res, url) {
-    if (req.method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
-      res.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8',
-        'content-length': Buffer.byteLength(ADMIN_HTML),
-      });
-      res.end(ADMIN_HTML);
-      return;
-    }
-
     if (!config.adminSecret) {
       return sendJson(res, 500, { error: 'ADMIN_SECRET is not configured on the server.' });
     }
 
+    // Legacy /admin/api/login & /admin/api/me compatibility
     if (req.method === 'POST' && url.pathname === '/admin/api/login') {
       let body;
       try {
@@ -75,30 +21,24 @@ export function createAdminHandler({ db, config }) {
         return sendJson(res, 401, { error: 'Invalid admin password.' });
       }
       const maxAgeSec = 7 * 24 * 60 * 60;
-      const cookieVal = encodeURIComponent(signSession(config.adminSecret, Date.now() + maxAgeSec * 1000));
+      const session = { role: 'admin', username: 'Admin', authMethod: 'password', exp: Date.now() + maxAgeSec * 1000 };
+      const cookieVal = encodeURIComponent(signSession(session, config.adminSecret));
       return sendJson(
         res,
         200,
         { ok: true },
-        { 'set-cookie': `${SESSION_COOKIE}=${cookieVal}; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}` }
-      );
-    }
-
-    if (req.method === 'POST' && url.pathname === '/admin/api/logout') {
-      return sendJson(
-        res,
-        200,
-        { ok: true },
-        { 'set-cookie': `${SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Lax; Max-Age=0` }
+        { 'set-cookie': `${SESSION_COOKIE}=${cookieVal}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}` }
       );
     }
 
     if (req.method === 'GET' && url.pathname === '/admin/api/me') {
-      return sendJson(res, 200, { authenticated: isAdminAuthorized(req, config.adminSecret) });
+      const session = getSessionFromReq(req, config);
+      return sendJson(res, 200, { authenticated: session?.role === 'admin' });
     }
 
-    if (!isAdminAuthorized(req, config.adminSecret)) {
-      return sendJson(res, 401, { error: 'Unauthorized: please log in.' });
+    const session = getSessionFromReq(req, config);
+    if (!session || session.role !== 'admin') {
+      return sendJson(res, 401, { error: 'Unauthorized: admin access required.' });
     }
 
     if (req.method === 'GET' && url.pathname === '/admin/api/test-upstream') {
@@ -142,6 +82,7 @@ export function createAdminHandler({ db, config }) {
         rpmLimit: body.rpmLimit ?? config.defaultRpm,
         allowedModels: body.allowedModels ?? null,
         expiresAt: body.expiresAt ?? null,
+        encryptionSecret: config.adminSecret,
       });
       return sendJson(res, 201, created);
     }

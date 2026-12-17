@@ -21,6 +21,17 @@ describe('API Key Reseller Proxy', () => {
       const bodyStr = Buffer.concat(chunks).toString('utf8');
       const body = bodyStr ? JSON.parse(bodyStr) : {};
 
+      if (req.url === '/v1/models') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({
+          data: [
+            { id: 'gpt-4o-mini', owned_by: 'openai', supported_endpoint_types: ['openai'], tags: 'Text' },
+            { id: 'gpt-4o', owned_by: 'openai', supported_endpoint_types: ['openai'], tags: 'Vision' },
+          ],
+        }));
+        return;
+      }
+
       if (req.url === '/v1/chat/completions' && body.stream) {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.write('data: {"id":"1","model":"gpt-4o-mini","choices":[{"delta":{"content":"Hello"}}]}\n\n');
@@ -202,7 +213,7 @@ describe('API Key Reseller Proxy', () => {
     assert.equal(goodLogin.status, 200);
     const setCookie = goodLogin.headers.get('set-cookie') || '';
     const cookiePair = setCookie.split(';')[0];
-    assert.ok(cookiePair.startsWith('reseller_admin_session='));
+    assert.ok(cookiePair.startsWith('reseller_session='));
 
     const meRes = await fetch(`${proxyUrl}/admin/api/me`, {
       headers: { cookie: cookiePair },
@@ -213,5 +224,41 @@ describe('API Key Reseller Proxy', () => {
       headers: { cookie: cookiePair },
     });
     assert.equal(keysRes.status, 200);
+  });
+
+  it('supports client key login and model checker with specs & live test', async () => {
+    const createRes = await fetch(`${proxyUrl}/admin/api/keys`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${ADMIN_SECRET}` },
+      body: JSON.stringify({ name: 'PortalClient', allowedModels: 'gpt-4o-mini' }),
+    });
+    const { apiKey } = await createRes.json();
+
+    const loginRes = await fetch(`${proxyUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'key', apiKey }),
+    });
+    assert.equal(loginRes.status, 200);
+    const cookiePair = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    const modelsRes = await fetch(`${proxyUrl}/api/models`, { headers: { cookie: cookiePair } });
+    assert.equal(modelsRes.status, 200);
+    const modelsData = await modelsRes.json();
+    assert.equal(modelsData.total, 2);
+    const mini = modelsData.models.find((m) => m.id === 'gpt-4o-mini');
+    const full = modelsData.models.find((m) => m.id === 'gpt-4o');
+    assert.equal(mini.allowed, true);
+    assert.equal(full.allowed, false);
+
+    const testRes = await fetch(`${proxyUrl}/api/models/test`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: cookiePair },
+      body: JSON.stringify({ model: 'gpt-4o-mini' }),
+    });
+    assert.equal(testRes.status, 200);
+    const testData = await testRes.json();
+    assert.equal(testData.ok, true);
+    assert.equal(testData.reply, 'Hi!');
   });
 });

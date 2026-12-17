@@ -24,3 +24,11 @@ services:
         value: localhost,127.0.0.1
       - key: HTTPS_PROXY
         sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: ADMIN_DISCORD_IDS
+        sync: false
+      - key: DEFAULT_USER_QUOTA
+        value: "0"

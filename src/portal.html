@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API Gateway Portal</title>
+  <style>
+    :root {
+      --bg: #090d16; --surface: #111827; --surface-2: #1a2333; --border: #243044;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --discord: #5865f2;
+      --ok: #4ade80; --warn: #fbbf24; --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at top, #132038 0%, var(--bg) 60%); }
+    .login-card { width: 100%; max-width: 430px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 28px; box-shadow: 0 24px 48px rgba(0,0,0,0.45); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; margin-bottom: 6px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 9px; font-size: 14px; font-weight: 600; border: none; cursor: pointer; transition: opacity .15s; text-decoration: none; }
+    .btn:hover { opacity: 0.9; }
+    .btn-discord { width: 100%; background: var(--discord); color: #fff; padding: 12px; font-size: 15px; }
+    .btn-accent { background: var(--accent); color: #090d16; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: var(--danger); color: #090d16; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    input, select { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border); background: #0b1120; color: var(--text); font-size: 14px; }
+    input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 18px 0; }
+    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .tab-row { display: flex; gap: 6px; background: #0b1120; padding: 4px; border-radius: 10px; margin-bottom: 14px; }
+    .tab-btn { flex: 1; padding: 8px; border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; border-radius: 7px; cursor: pointer; }
+    .tab-btn.active { background: var(--surface-2); color: var(--text); }
+    .shell { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+    .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .nav-tab { padding: 8px 14px; border-radius: 8px; background: transparent; border: 1px solid transparent; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
+    .nav-tab.active { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .user-pill { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 13px; }
+    .user-pill img { width: 24px; height: 24px; border-radius: 999px; }
+    .role-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; }
+    .role-admin { background: rgba(56,189,248,0.18); color: var(--accent); }
+    .role-user { background: rgba(74,222,128,0.18); color: var(--ok); }
+    .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .stat-label { color: var(--muted); font-size: 12px; }
+    .stat-val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; display: inline-block; }
+    .badge-ok { background: rgba(74,222,128,0.15); color: var(--ok); }
+    .badge-off { background: rgba(248,113,113,0.15); color: var(--danger); }
+    .badge-info { background: rgba(56,189,248,0.15); color: var(--accent); }
+    .progress { height: 8px; background: #0b1120; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .progress > div { height: 100%; background: var(--accent); }
+    .models-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+    .model-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .model-id { font-weight: 700; font-size: 14px; word-break: break-all; }
+    .spec-list { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--muted); }
+    .spec-chip { background: #0b1120; border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; }
+    pre { background: #0b1120; border: 1px solid var(--border); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; margin: 8px 0 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .err { color: var(--danger); font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <!-- LOGIN VIEW -->
+  <div id="loginView" class="login-wrap" style="display:none;">
+    <div class="login-card">
+      <div class="brand"><span class="brand-dot"></span> AI API Gateway</div>
+      <p class="muted" style="margin:0 0 18px;">Sign in to access your API keys, usage analytics, and live model checker.</p>
+
+      <a id="discordBtn" href="/auth/discord" class="btn btn-discord">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg>
+        Continue with Discord
+      </a>
+      <div id="discordDisabledNote" class="muted" style="display:none; margin-top:8px; font-size:12px;">
+        Discord OAuth is not configured yet (set <code>DISCORD_CLIENT_ID</code> &amp; <code>DISCORD_CLIENT_SECRET</code>).
+      </div>
+
+      <div class="divider">or sign in with credentials</div>
+
+      <div class="tab-row">
+        <button id="tabClient" class="tab-btn active" type="button" onclick="setLoginMode('key')">Client API Key</button>
+        <button id="tabAdmin" class="tab-btn" type="button" onclick="setLoginMode('admin')">Admin Secret</button>
+      </div>
+
+      <form onsubmit="handleCredLogin(event)" style="display:flex; flex-direction:column; gap:10px;">
+        <input id="credInput" type="password" placeholder="Enter your sk-cust-... API key" required />
+        <button type="submit" class="btn btn-accent">Sign In</button>
+      </form>
+      <div id="loginError" class="err"></div>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="appView" class="shell" style="display:none;">
+    <div class="topbar">
+      <div class="row">
+        <div class="brand" style="margin:0;"><span class="brand-dot"></span> AI API Gateway</div>
+        <div class="nav-tabs">
+          <button id="navOverview" class="nav-tab active" onclick="switchTab('overview')">Dashboard</button>
+          <button id="navModels" class="nav-tab" onclick="switchTab('models')">Model Checker &amp; Specs</button>
+        </div>
+      </div>
+      <div class="row">
+        <div id="userPill" class="user-pill"></div>
+        <button class="btn btn-secondary btn-sm" onclick="handleLogout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    <div id="tabOverview">
+      <!-- ADMIN VIEW -->
+      <div id="adminSection" style="display:none;">
+        <div class="grid-stats">
+          <div class="card" style="margin:0;"><div class="stat-label">Total Keys</div><div id="aStatKeys" class="stat-val">0</div></div>
+          <div class="card" style="margin:0;"><div class="stat-label">Active Keys</div><div id="aStatActive" class="stat-val">0</div></div>
+          <div class="card" style="margin:0;"><div class="stat-label">Total Requests</div><div id="aStatReqs" class="stat-val">0</div></div>
+          <div class="card" style="margin:0;"><div class="stat-label">Total Tokens</div><div id="aStatTokens" class="stat-val">0</div></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+            <h3 style="margin:0;">Create Customer API Key</h3>
+            <button class="btn btn-secondary btn-sm" onclick="loadAdmin()">Refresh</button>
+          </div>
+          <div class="form-grid">
+            <input id="kName" placeholder="Customer name (e.g. Alice)" />
+            <input id="kQuota" type="number" placeholder="Max tokens (blank = unlimited)" />
+            <input id="kRpm" type="number" placeholder="RPM (default 60)" />
+            <input id="kModels" placeholder="Allowed models (comma-sep)" />
+            <button class="btn btn-accent" onclick="createNewKey()">Generate Key</button>
+          </div>
+          <div id="newKeyBox" class="card" style="display:none; margin-top:14px; margin-bottom:0; border-style:dashed; border-color:var(--accent);"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">All Customer Keys</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Name / Discord</th><th>Prefix</th><th>Status</th><th>Tokens</th><th>Reqs</th><th>RPM</th><th>Models</th><th>Actions</th></tr></thead>
+              <tbody id="adminKeysBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Recent Global Requests</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Time</th><th>Customer</th><th>Endpoint</th><th>Model</th><th>Tokens</th><th>Status</th></tr></thead>
+              <tbody id="adminLogsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- CLIENT VIEW -->
+      <div id="clientSection" style="display:none;">
+        <div id="clientKeysContainer"></div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Quick Start Integration</h3>
+          <p class="muted" style="margin-top:0;">Use any OpenAI-compatible SDK or app (Cursor, Cline, ChatBox, Python, Node.js) with your key:</p>
+          <pre id="clientSnippet"></pre>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Your Recent Requests</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>Time</th><th>Endpoint</th><th>Model</th><th>Tokens</th><th>Status</th></tr></thead>
+              <tbody id="clientLogsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODELS CHECKER TAB -->
+    <div id="tabModels" style="display:none;">
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;">Available Models &amp; Specs</h3>
+            <div id="modelsSummary" class="muted" style="margin-top:4px;">Loading models...</div>
+          </div>
+          <div class="row">
+            <input id="modelSearch" placeholder="Search model ID, provider, tag..." style="width:240px;" oninput="renderModels()" />
+            <select id="modelFilter" style="width:160px;" onchange="renderModels()">
+              <option value="all">All Models</option>
+              <option value="allowed">Allowed for Me</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" onclick="loadModels()">Refresh</button>
+          </div>
+        </div>
+        <div id="modelsGrid" class="models-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let loginMode = 'key';
+    let allModels = [];
+
+    function setLoginMode(mode) {
+      loginMode = mode;
+      document.getElementById('tabClient').classList.toggle('active', mode === 'key');
+      document.getElementById('tabAdmin').classList.toggle('active', mode === 'admin');
+      document.getElementById('credInput').placeholder = mode === 'admin' ? 'Enter ADMIN_SECRET' : 'Enter your sk-cust-... API key';
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && !path.startsWith('/api/auth/')) {
+        showLogin();
+        throw new Error(data.error || 'Session expired');
+      }
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function showLogin() {
+      document.getElementById('appView').style.display = 'none';
+      document.getElementById('loginView').style.display = 'flex';
+    }
+
+    function showApp() {
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('appView').style.display = 'block';
+    }
+
+    function switchTab(tab) {
+      document.getElementById('navOverview').classList.toggle('active', tab === 'overview');
+      document.getElementById('navModels').classList.toggle('active', tab === 'models');
+      document.getElementById('tabOverview').style.display = tab === 'overview' ? 'block' : 'none';
+      document.getElementById('tabModels').style.display = tab === 'models' ? 'block' : 'none';
+      if (tab === 'models' && allModels.length === 0) loadModels();
+    }
+
+    async function boot() {
+      const params = new URLSearchParams(location.search);
+      if (params.get('error')) {
+        document.getElementById('loginError').textContent = 'Discord login error: ' + params.get('error');
+      }
+      const me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => r.json());
+      if (!me.discordEnabled) {
+        document.getElementById('discordBtn').style.opacity = '0.6';
+        document.getElementById('discordDisabledNote').style.display = 'block';
+      }
+      if (!me.authenticated) {
+        showLogin();
+        return;
+      }
+      currentUser = me.user;
+      renderUserPill();
+      showApp();
+      if (currentUser.role === 'admin') {
+        document.getElementById('adminSection').style.display = 'block';
+        document.getElementById('clientSection').style.display = 'none';
+        loadAdmin();
+      } else {
+        document.getElementById('adminSection').style.display = 'none';
+        document.getElementById('clientSection').style.display = 'block';
+        loadClient();
+      }
+    }
+
+    function renderUserPill() {
+      const avatar = currentUser.avatar ? `<img src="${escapeHtml(currentUser.avatar)}" alt="" />` : '';
+      const roleClass = currentUser.role === 'admin' ? 'role-admin' : 'role-user';
+      document.getElementById('userPill').innerHTML = `${avatar}<span>${escapeHtml(currentUser.username || 'User')}</span><span class="role-badge ${roleClass}">${escapeHtml(currentUser.role)}</span>`;
+    }
+
+    async function handleCredLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = '';
+      const val = document.getElementById('credInput').value.trim();
+      try {
+        const body = loginMode === 'admin' ? { type: 'admin', password: val } : { type: 'key', apiKey: val };
+        await api('/api/auth/login', { method: 'POST', body: JSON.stringify(body) });
+        document.getElementById('credInput').value = '';
+        await boot();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    }
+
+    async function handleLogout() {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      currentUser = null;
+      allModels = [];
+      showLogin();
+    }
+
+    async function loadAdmin() {
+      const [{ keys }, { logs }] = await Promise.all([api('/admin/api/keys'), api('/admin/api/logs?limit=30')]);
+      document.getElementById('aStatKeys').textContent = keys.length;
+      document.getElementById('aStatActive').textContent = keys.filter(k => k.is_active).length;
+      document.getElementById('aStatReqs').textContent = keys.reduce((a, k) => a + k.request_count, 0).toLocaleString();
+      document.getElementById('aStatTokens').textContent = keys.reduce((a, k) => a + k.used_tokens, 0).toLocaleString();
+
+      document.getElementById('adminKeysBody').innerHTML = keys.map(k => {
+        const quota = k.max_tokens === null ? 'Unlimited' : k.max_tokens.toLocaleString();
+        const badge = k.is_active ? '<span class="badge badge-ok">Active</span>' : '<span class="badge badge-off">Disabled</span>';
+        const owner = k.discord_username ? `<div class="muted" style="font-size:11px;">Discord: ${escapeHtml(k.discord_username)}</div>` : '';
+        return `<tr>
+          <td><strong>${escapeHtml(k.name)}</strong>${owner}</td>
+          <td><code>${escapeHtml(k.key_prefix)}</code></td>
+          <td>${badge}</td>
+          <td>${k.used_tokens.toLocaleString()} / ${quota}</td>
+          <td>${k.request_count.toLocaleString()}</td>
+          <td>${k.rpm_limit}</td>
+          <td>${escapeHtml(k.allowed_models || 'All')}</td>
+          <td class="row">
+            <button class="btn btn-secondary btn-sm" onclick="topup('${k.id}')">+Tokens</button>
+            <button class="btn btn-secondary btn-sm" onclick="toggleKey('${k.id}', ${k.is_active ? 'false' : 'true'})">${k.is_active ? 'Disable' : 'Enable'}</button>
+            <button class="btn btn-danger btn-sm" onclick="removeKey('${k.id}')">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('adminLogsBody').innerHTML = logs.map(l => `<tr>
+        <td class="muted">${new Date(l.created_at).toLocaleString()}</td>
+        <td>${escapeHtml(l.key_name || l.key_id)}</td>
+        <td><code>${escapeHtml(l.endpoint)}</code></td>
+        <td>${escapeHtml(l.model || '-')}</td>
+        <td>${l.total_tokens.toLocaleString()}</td>
+        <td>${l.status_code}</td>
+      </tr>`).join('');
+    }
+
+    async function loadClient() {
+      const { keys, logs } = await api('/api/client/dashboard');
+      const container = document.getElementById('clientKeysContainer');
+      if (keys.length === 0) {
+        container.innerHTML = `<div class="card"><p class="muted">No API keys linked to your account yet. Contact admin to issue or top up a key.</p></div>`;
+      } else {
+        container.innerHTML = keys.map(k => {
+          const pct = k.max_tokens ? Math.min(100, Math.round((k.used_tokens / k.max_tokens) * 100)) : 0;
+          const quotaText = k.max_tokens === null ? 'Unlimited' : `${k.used_tokens.toLocaleString()} / ${k.max_tokens.toLocaleString()} tokens`;
+          const keyDisplay = k.api_key ? `<code>${escapeHtml(k.api_key)}</code> <button class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(k.api_key)}')">Copy Key</button>` : `<code>${escapeHtml(k.key_prefix)}</code>`;
+          const badge = k.is_active ? '<span class="badge badge-ok">Active</span>' : '<span class="badge badge-off">Disabled</span>';
+          return `<div class="card">
+            <div class="row" style="justify-content:space-between;">
+              <div><strong>${escapeHtml(k.name)}</strong> ${badge}</div>
+              <div class="muted">RPM Limit: <strong>${k.rpm_limit}</strong> &bull; Allowed Models: <strong>${escapeHtml(k.allowed_models || 'All')}</strong></div>
+            </div>
+            <div class="row" style="margin-top:12px;">${keyDisplay}</div>
+            <div style="margin-top:14px;">
+              <div class="row" style="justify-content:space-between; font-size:13px;">
+                <span>Quota Usage</span><span>${quotaText}</span>
+              </div>
+              ${k.max_tokens !== null ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ''}
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      const sampleKey = keys[0]?.api_key || 'sk-cust-your-key';
+      document.getElementById('clientSnippet').textContent =
+`curl ${location.origin}/v1/chat/completions \\
+  -H "Authorization: Bearer ${sampleKey}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"gpt-5.4-nano","messages":[{"role":"user","content":"Hello!"}]}'`;
+
+      document.getElementById('clientLogsBody').innerHTML = logs.map(l => `<tr>
+        <td class="muted">${new Date(l.created_at).toLocaleString()}</td>
+        <td><code>${escapeHtml(l.endpoint)}</code></td>
+        <td>${escapeHtml(l.model || '-')}</td>
+        <td>${l.total_tokens.toLocaleString()}</td>
+        <td>${l.status_code}</td>
+      </tr>`).join('');
+    }
+
+    async function loadModels() {
+      document.getElementById('modelsSummary').textContent = 'Fetching models from upstream...';
+      try {
+        const data = await api('/api/models');
+        allModels = data.models || [];
+        document.getElementById('modelsSummary').textContent = `Showing ${allModels.length} models`;
+        renderModels();
+      } catch (err) {
+        document.getElementById('modelsSummary').textContent = 'Failed: ' + err.message;
+      }
+    }
+
+    function renderModels() {
+      const q = document.getElementById('modelSearch').value.trim().toLowerCase();
+      const filter = document.getElementById('modelFilter').value;
+      const filtered = allModels.filter(m => {
+        if (filter === 'allowed' && !m.allowed) return false;
+        if (!q) return true;
+        return `${m.id} ${m.owned_by} ${m.tags}`.toLowerCase().includes(q);
+      });
+
+      document.getElementById('modelsGrid').innerHTML = filtered.map((m, idx) => {
+        const specs = [
+          `<span class="spec-chip">Provider: ${escapeHtml(m.owned_by)}</span>`,
+          `<span class="spec-chip">Endpoints: ${escapeHtml((m.endpoints || []).join(', '))}</span>`,
+          m.tags ? `<span class="spec-chip">Tags: ${escapeHtml(m.tags)}</span>` : '',
+          m.context_length ? `<span class="spec-chip">Context: ${Number(m.context_length).toLocaleString()}</span>` : '',
+          m.max_tokens ? `<span class="spec-chip">Max Out: ${Number(m.max_tokens).toLocaleString()}</span>` : '',
+          m.pricing ? `<span class="spec-chip">Pricing: ${escapeHtml(JSON.stringify(m.pricing))}</span>` : '',
+        ].filter(Boolean).join('');
+
+        const accessBadge = m.allowed
+          ? '<span class="badge badge-ok">Allowed</span>'
+          : '<span class="badge badge-off">Restricted</span>';
+
+        return `<div class="model-card">
+          <div>
+            <div class="row" style="justify-content:space-between; align-items:flex-start;">
+              <div class="model-id">${escapeHtml(m.id)}</div>
+              ${accessBadge}
+            </div>
+            <div class="spec-list" style="margin-top:8px;">${specs}</div>
+          </div>
+          <div>
+            <button class="btn btn-secondary btn-sm" onclick="testModel('${escapeHtml(m.id)}', ${idx})">Test Live</button>
+            <div id="testRes-${idx}" class="muted" style="margin-top:6px; font-size:12px;"></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    async function testModel(modelId, idx) {
+      const el = document.getElementById(`testRes-${idx}`);
+      el.textContent = 'Testing...';
+      try {
+        const res = await api('/api/models/test', { method: 'POST', body: JSON.stringify({ model: modelId }) });
+        if (res.ok) {
+          el.innerHTML = `<span style="color:var(--ok);">OK (${res.latencyMs}ms)</span> — ${escapeHtml(res.reply)}`;
+        } else {
+          el.innerHTML = `<span style="color:var(--danger);">Error ${res.status} (${res.latencyMs}ms)</span> — ${escapeHtml(res.reply)}`;
+        }
+      } catch (err) {
+        el.innerHTML = `<span style="color:var(--danger);">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    async function createNewKey() {
+      const name = document.getElementById('kName').value.trim();
+      const maxTokensRaw = document.getElementById('kQuota').value.trim();
+      const rpmRaw = document.getElementById('kRpm').value.trim();
+      const allowedModels = document.getElementById('kModels').value.trim();
+      if (!name) return alert('Customer name is required');
+      const data = await api('/admin/api/keys', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          maxTokens: maxTokensRaw ? Number(maxTokensRaw) : null,
+          rpmLimit: rpmRaw ? Number(rpmRaw) : 60,
+          allowedModels: allowedModels || null,
+        }),
+      });
+      const box = document.getElementById('newKeyBox');
+      box.style.display = 'block';
+      box.innerHTML = `<div class="row" style="justify-content:space-between;"><div><strong>New API Key for ${escapeHtml(data.name)} (copy now):</strong><br/><code>${escapeHtml(data.apiKey)}</code></div><button class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(data.apiKey)}')">Copy</button></div>`;
+      document.getElementById('kName').value = '';
+      loadAdmin();
+    }
+
+    async function copyText(text) {
+      await navigator.clipboard.writeText(text);
+    }
+
+    async function topup(id) {
+      const amount = prompt('How many tokens to add to quota?', '100000');
+      if (!amount) return;
+      await api(`/admin/api/keys/${id}/topup`, { method: 'POST', body: JSON.stringify({ addTokens: Number(amount) }) });
+      loadAdmin();
+    }
+
+    async function toggleKey(id, nextState) {
+      await api(`/admin/api/keys/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: nextState }) });
+      loadAdmin();
+    }
+
+    async function removeKey(id) {
+      if (!confirm('Delete this API key?')) return;
+      await api(`/admin/api/keys/${id}`, { method: 'DELETE' });
+      loadAdmin();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+    }
+
+    boot();
+  </script>
+</body>
+</html>
