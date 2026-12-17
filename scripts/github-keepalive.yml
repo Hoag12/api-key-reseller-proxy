@@ -1,0 +1,23 @@
+name: Keepalive Ping
+
+on:
+  schedule:
+    # Ping every 10 minutes to prevent Render free-tier 15-minute idle spin-down
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render /health
+        env:
+          TARGET_URL: ${{ vars.RENDER_HEALTH_URL }}
+        run: |
+          if [ -z "$TARGET_URL" ]; then
+            echo "Set repository variable RENDER_HEALTH_URL (e.g. https://your-service.onrender.com/health)"
+            exit 1
+          fi
+          curl -fsS --max-time 30 "$TARGET_URL"
+          echo ""
+          echo "Keepalive OK at $(date -u)"

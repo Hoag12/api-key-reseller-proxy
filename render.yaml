@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: api-key-reseller-proxy
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: UPSTREAM_BASE_URL
+        value: https://api.openai.com
+      - key: UPSTREAM_API_KEY
+        sync: false
+      - key: ADMIN_SECRET
+        generateValue: true
+      - key: DB_PATH
+        value: /tmp/proxy.db
+      - key: DEFAULT_RPM
+        value: "60"
+      - key: INJECT_STREAM_USAGE
+        value: "true"

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>API Key Reseller Admin</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --danger: #f87171; --ok: #4ade80; --border: #334155; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 16px; font-size: 22px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 18px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, button { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); font-size: 14px; }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; cursor: pointer; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.danger { background: var(--danger); color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge.ok { background: rgba(74, 222, 128, 0.15); color: var(--ok); }
+    .badge.off { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
+    .secret-box { background: #0b1220; border: 1px dashed var(--accent); padding: 12px; border-radius: 8px; margin-top: 12px; word-break: break-all; }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>API Key Reseller Dashboard</h1>
+
+    <div class="card">
+      <div class="row">
+        <input id="adminSecret" type="password" placeholder="Enter ADMIN_SECRET" style="min-width: 260px;" />
+        <button onclick="saveSecret()">Connect</button>
+        <button class="secondary" onclick="loadAll()">Refresh</button>
+      </div>
+      <div id="statusMsg" class="muted" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Create Customer API Key</h3>
+      <div class="row">
+        <input id="kName" placeholder="Customer name (e.g. Alice)" />
+        <input id="kQuota" type="number" placeholder="Max tokens (blank = unlimited)" style="width: 210px;" />
+        <input id="kRpm" type="number" placeholder="RPM (default 60)" style="width: 140px;" />
+        <input id="kModels" placeholder="Allowed models (comma-sep, optional)" style="width: 250px;" />
+        <button onclick="createNewKey()">Generate Key</button>
+      </div>
+      <div id="newKeyBox" class="secret-box" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Customer Keys</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Key Prefix</th>
+              <th>Status</th>
+              <th>Usage (Tokens)</th>
+              <th>Requests</th>
+              <th>RPM</th>
+              <th>Models</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="keysBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Recent Requests</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Customer</th>
+              <th>Endpoint</th>
+              <th>Model</th>
+              <th>Tokens</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const secretInput = document.getElementById('adminSecret');
+    secretInput.value = localStorage.getItem('reseller_admin_secret') || '';
+
+    function getHeaders() {
+      return {
+        'content-type': 'application/json',
+        'authorization': 'Bearer ' + (secretInput.value || '').trim(),
+      };
+    }
+
+    function saveSecret() {
+      localStorage.setItem('reseller_admin_secret', secretInput.value.trim());
+      loadAll();
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { ...opts, headers: { ...getHeaders(), ...(opts.headers || {}) } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function loadAll() {
+      const statusEl = document.getElementById('statusMsg');
+      try {
+        const [{ keys }, { logs }] = await Promise.all([
+          api('/admin/api/keys'),
+          api('/admin/api/logs?limit=30'),
+        ]);
+        statusEl.textContent = 'Connected. Loaded ' + keys.length + ' keys.';
+        renderKeys(keys);
+        renderLogs(logs);
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    function renderKeys(keys) {
+      const tbody = document.getElementById('keysBody');
+      tbody.innerHTML = keys.map(k => {
+        const quota = k.max_tokens === null ? 'Unlimited' : k.max_tokens.toLocaleString();
+        const badge = k.is_active ? '<span class="badge ok">Active</span>' : '<span class="badge off">Disabled</span>';
+        return `<tr>
+          <td>${escapeHtml(k.name)}</td>
+          <td><code>${escapeHtml(k.key_prefix)}</code></td>
+          <td>${badge}</td>
+          <td>${k.used_tokens.toLocaleString()} / ${quota}</td>
+          <td>${k.request_count.toLocaleString()}</td>
+          <td>${k.rpm_limit}</td>
+          <td>${escapeHtml(k.allowed_models || 'All')}</td>
+          <td class="row">
+            <button class="secondary" onclick="topup('${k.id}')">+Tokens</button>
+            <button class="secondary" onclick="toggleKey('${k.id}', ${k.is_active ? 'false' : 'true'})">${k.is_active ? 'Disable' : 'Enable'}</button>
+            <button class="danger" onclick="removeKey('${k.id}')">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderLogs(logs) {
+      const tbody = document.getElementById('logsBody');
+      tbody.innerHTML = logs.map(l => `<tr>
+        <td class="muted">${new Date(l.created_at).toLocaleString()}</td>
+        <td>${escapeHtml(l.key_name || l.key_id)}</td>
+        <td><code>${escapeHtml(l.endpoint)}</code></td>
+        <td>${escapeHtml(l.model || '-')}</td>
+        <td>${l.total_tokens.toLocaleString()}</td>
+        <td>${l.status_code}</td>
+      </tr>`).join('');
+    }
+
+    async function createNewKey() {
+      const name = document.getElementById('kName').value.trim();
+      const maxTokensRaw = document.getElementById('kQuota').value.trim();
+      const rpmRaw = document.getElementById('kRpm').value.trim();
+      const allowedModels = document.getElementById('kModels').value.trim();
+      if (!name) return alert('Customer name is required');
+      const data = await api('/admin/api/keys', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          maxTokens: maxTokensRaw ? Number(maxTokensRaw) : null,
+          rpmLimit: rpmRaw ? Number(rpmRaw) : 60,
+          allowedModels: allowedModels || null,
+        }),
+      });
+      const box = document.getElementById('newKeyBox');
+      box.style.display = 'block';
+      box.innerHTML = `<strong>New API Key for ${escapeHtml(data.name)} (copy now, shown once):</strong><br/><code>${escapeHtml(data.apiKey)}</code>`;
+      document.getElementById('kName').value = '';
+      loadAll();
+    }
+
+    async function topup(id) {
+      const amount = prompt('How many tokens to add to quota?', '100000');
+      if (!amount) return;
+      await api(`/admin/api/keys/${id}/topup`, { method: 'POST', body: JSON.stringify({ addTokens: Number(amount) }) });
+      loadAll();
+    }
+
+    async function toggleKey(id, nextState) {
+      await api(`/admin/api/keys/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive: nextState }) });
+      loadAll();
+    }
+
+    async function removeKey(id) {
+      if (!confirm('Delete this API key?')) return;
+      await api(`/admin/api/keys/${id}`, { method: 'DELETE' });
+      loadAll();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[s]));
+    }
+
+    if (secretInput.value) loadAll();
+  </script>
+</body>
+</html>

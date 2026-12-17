@@ -1,0 +1,13 @@
+{
+  "name": "api-key-reseller-proxy",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Lightweight zero-dependency OpenAI-compatible API key reseller proxy with SQLite quotas, rate limits, and admin UI.",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/proxy.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
