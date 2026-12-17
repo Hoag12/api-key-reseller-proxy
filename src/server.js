@@ -56,5 +56,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   server.listen(config.port, config.host, () => {
     console.log(`API Key Reseller Proxy listening on http://${config.host}:${config.port}`);
     console.log(`Admin dashboard: http://localhost:${config.port}/admin`);
+    const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY;
+    if (proxyUrl) {
+      const masked = proxyUrl.replace(/\/\/([^:@]+):([^@]+)@/, '//$1:***@');
+      console.log(`Outbound proxy enabled: ${masked}`);
+    }
   });
 }

@@ -11,4 +11,4 @@ ENV PORT=3000
 ENV DB_PATH=/app/data/proxy.db
 
 EXPOSE 3000
-CMD ["node", "src/server.js"]
+CMD ["node", "--use-env-proxy", "src/server.js"]

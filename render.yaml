@@ -20,3 +20,7 @@ services:
         value: "60"
       - key: INJECT_STREAM_USAGE
         value: "true"
+      - key: NO_PROXY
+        value: localhost,127.0.0.1
+      - key: HTTPS_PROXY
+        sync: false

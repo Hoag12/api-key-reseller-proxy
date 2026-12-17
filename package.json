@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Lightweight zero-dependency OpenAI-compatible API key reseller proxy with SQLite quotas, rate limits, and admin UI.",
   "scripts": {
-    "start": "node src/server.js",
-    "test": "node --test test/proxy.test.js"
+    "start": "node --use-env-proxy src/server.js",
+    "test": "node --use-env-proxy --test test/proxy.test.js"
   },
   "engines": {
     "node": ">=22.5.0"

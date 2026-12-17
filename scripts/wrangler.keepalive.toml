@@ -1,0 +1,9 @@
+name = "render-keepalive-pinger"
+main = "cloudflare-keepalive-worker.js"
+compatibility_date = "2025-12-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+TARGET_URL = "https://api-key-reseller-proxy-cvag.onrender.com/health"
